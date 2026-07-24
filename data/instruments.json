@@ -48,5 +48,10 @@
     "name": "iShares NASDAQ 100 UCITS ETF (USD) Acc",
     "ticker": "CSNDX.SW",
     "currency": "USD"
+  },
+  "IE00BYX2JD69": {
+    "name": "iShares MSCI World SRI UCITS ETF EUR (Acc)",
+    "ticker": "SUSW.L",
+    "currency": "EUR"
   }
 }
