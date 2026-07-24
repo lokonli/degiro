@@ -40,6 +40,16 @@ export type HoldingPoint = {
   todayChangePct: number;
 };
 
+export type FundReturn = {
+  isin: string;
+  name: string;
+  isHeld: boolean;
+  currentValueEUR: number; // 0 for a fully sold fund
+  dividendsEUR: number;
+  totalProfitEUR: number; // currentValueEUR - netInvestedEUR + dividendsEUR, incl. dividends, realized + unrealized
+  totalProfitPct: number; // totalProfitEUR / (gross EUR ever spent buying this fund)
+};
+
 export type PortfolioSeries = {
   dates: string[];
   portfolioValue: number[];
@@ -52,6 +62,7 @@ export type PortfolioSeries = {
   todayChangeEUR: number;
   todayChangePct: number;
   holdings: HoldingPoint[]; // latest snapshot
+  fundReturns: FundReturn[]; // lifetime profit per fund ever traded, held or fully sold
   totalFeesEUR: number;
   asOf: string;
   unresolvedIsins: string[]; // holdings excluded from valuation — no ticker mapping yet
@@ -76,6 +87,7 @@ export async function computePortfolioSeries(): Promise<PortfolioSeries> {
       todayChangeEUR: 0,
       todayChangePct: 0,
       holdings: [],
+      fundReturns: [],
       totalFeesEUR: 0,
       asOf: new Date().toISOString().slice(0, 10),
       unresolvedIsins: [],
@@ -180,6 +192,19 @@ export async function computePortfolioSeries(): Promise<PortfolioSeries> {
     .filter((d) => d.date >= currentYearStart)
     .reduce((s, d) => s + d.netEUR, 0);
 
+  // Per-fund cost basis, same -totalEUR sign convention as cumNetCash above (buys negative/cash-out,
+  // sells positive/cash-in, so -totalEUR is positive for money put in). grossInvestedEUR (buys only) is
+  // the %-return denominator; netInvestedEUR (buys net of sells) is what's left "at risk" in this fund,
+  // so currentValueEUR - netInvestedEUR is that fund's EUR gain even after it's been fully sold off.
+  const netInvestedByIsin = new Map<string, number>();
+  const grossInvestedByIsin = new Map<string, number>();
+  for (const t of txns) {
+    netInvestedByIsin.set(t.isin, (netInvestedByIsin.get(t.isin) ?? 0) + -t.totalEUR);
+    if (t.totalEUR < 0) {
+      grossInvestedByIsin.set(t.isin, (grossInvestedByIsin.get(t.isin) ?? 0) + -t.totalEUR);
+    }
+  }
+
   // "Today's change" uses live quotes, fetched only for currently-held positions — separate from the
   // EOD daily-close series above (which drives valueEUR) since intraday prices aren't part of that history.
   const heldIsins = isins.filter((isin) => Math.abs(unitsByIsin.get(isin) ?? 0) > 1e-9);
@@ -255,6 +280,43 @@ export async function computePortfolioSeries(): Promise<PortfolioSeries> {
     .filter((h) => Math.abs(h.units) > 1e-9)
     .sort((a, b) => b.valueEUR - a.valueEUR);
 
+  // Every ISIN ever traded, not just currently-held ones — a fully sold-off fund's currentValueEUR is
+  // reliably 0 without needing its ticker, so it doesn't need an instrumentMap/price-feed entry to be
+  // included here. A still-held fund lacking a ticker mapping is excluded (its value is genuinely
+  // unknown, not zero) — same funds already called out via unresolvedIsins.
+  const fundReturns: FundReturn[] = allIsins
+    .map((isin) => {
+      const units = unitsByIsin.get(isin) ?? 0;
+      const isHeld = Math.abs(units) > 1e-9;
+      const isValued = !isHeld || Boolean(instrumentMap[isin]);
+      const currentValueEUR = isHeld && instrumentMap[isin] ? units * priceInEurAt(isin, lastDay) : 0;
+      const fundDividendsEUR = dividendsByIsin.get(isin) ?? 0;
+      const netInvestedEUR = netInvestedByIsin.get(isin) ?? 0;
+      const grossInvestedEUR = grossInvestedByIsin.get(isin) ?? 0;
+      const totalProfitEUR = currentValueEUR - netInvestedEUR + fundDividendsEUR;
+      return {
+        isin,
+        name: instrumentMap[isin]?.name ?? isin,
+        isHeld,
+        isValued,
+        currentValueEUR,
+        dividendsEUR: fundDividendsEUR,
+        totalProfitEUR,
+        totalProfitPct: grossInvestedEUR > 0 ? (totalProfitEUR / grossInvestedEUR) * 100 : 0,
+      };
+    })
+    .filter((f) => f.isValued)
+    .map((f): FundReturn => ({
+      isin: f.isin,
+      name: f.name,
+      isHeld: f.isHeld,
+      currentValueEUR: f.currentValueEUR,
+      dividendsEUR: f.dividendsEUR,
+      totalProfitEUR: f.totalProfitEUR,
+      totalProfitPct: f.totalProfitPct,
+    }))
+    .sort((a, b) => b.totalProfitEUR - a.totalProfitEUR);
+
   return {
     dates,
     portfolioValue,
@@ -267,6 +329,7 @@ export async function computePortfolioSeries(): Promise<PortfolioSeries> {
     todayChangeEUR,
     todayChangePct,
     holdings,
+    fundReturns,
     totalFeesEUR,
     asOf: today,
     unresolvedIsins,

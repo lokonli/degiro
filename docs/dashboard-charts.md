@@ -5,8 +5,51 @@ year" bar chart or adding another derived-stat chart to the dashboard.
 
 `components/Dashboard.tsx` is a thin layout shell; each chart/section lives
 in its own file under `components/dashboard/` (e.g. `ValueChart.tsx`,
-`PerformanceChart.tsx`, `YearlyReturnsChart.tsx`, `HoldingsTable.tsx`), with
-shared formatters in `components/dashboard/format.ts`.
+`PerformanceChart.tsx`, `YearlyReturnsChart.tsx`, `HoldingsTable.tsx`,
+`FundReturnsTable.tsx`), with shared formatters in
+`components/dashboard/format.ts`.
+
+## "Profit by fund" table
+
+Shows lifetime total profit (incl. dividends) per fund ever traded — both
+currently-held funds and funds that have since been fully sold off.
+
+### Data: `PortfolioSeries.fundReturns`, computed in `computePortfolioSeries` (`lib/portfolio.ts`)
+
+Unlike `computeYearlyReturns`/`rebasePerformance` below, this one lives in
+`lib/portfolio.ts` itself rather than next to its component — it's plain
+server-computed data attached to `PortfolioSeries`, the same pattern as
+`holdings`, not a client-only derived function. `FundReturnsTable.tsx` only
+needs `import type { PortfolioSeries }` (type-only), so there's no `fs`-leak
+risk here — see "Why this logic lives next to the chart component" below for
+when that risk *does* apply.
+
+For each ISIN ever transacted:
+- `netInvestedEUR = sum(-t.totalEUR)` across that ISIN's transactions —
+  same sign convention `cumNetCash` uses (`t.totalEUR` is negative for a buy
+  /cash-out, positive for a sell/cash-in, so `-t.totalEUR` is positive money
+  put in). This is the fund's cost basis still "at risk"; for a fully sold
+  fund it nets to (money spent) − (money recouped from sells), which can be
+  negative if the sells recouped more than was spent.
+- `grossInvestedEUR = sum(-t.totalEUR)` over buys only — the percentage
+  denominator, since `netInvestedEUR` alone can be zero or negative for a
+  profitable fully-sold fund and would blow up or invert the percentage.
+- `totalProfitEUR = currentValueEUR - netInvestedEUR + dividendsEUR` — for a
+  held fund this is unrealized + dividend gain; for a sold fund
+  (`currentValueEUR = 0`), it collapses to realized + dividend gain.
+- **A fully sold fund needs no ticker/price-feed mapping to appear here** —
+  its `currentValueEUR` is reliably `0` regardless of whether
+  `instrumentMap` has an entry for it, since cost basis and dividends are
+  computed purely from transaction/dividend records. Only a *still-held*
+  fund lacking a ticker mapping has a genuinely unknown value — those are
+  excluded here the same way they're already excluded (and surfaced) via
+  `unresolvedIsins` elsewhere on the dashboard.
+- **This telescopes** the same way `computeYearlyReturns` does: summing
+  `totalProfitEUR` across every fund returned equals
+  `portfolioValue[n-1] - netInvestedInclDividends[n-1]`, the "Total return
+  (incl. dividends)" stat tile's value exactly. Verified against live data
+  when this was built (summed to €92,914.30, matching the stat tile to the
+  cent) — re-check this property if the computation changes.
 
 ## "Return by year" bar chart
 

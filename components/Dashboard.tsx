@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import type { PortfolioSeries } from "@/lib/portfolio";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { EmptyState } from "@/components/dashboard/EmptyState";
+import { FundReturnsTable } from "@/components/dashboard/FundReturnsTable";
 import { HoldingsTable } from "@/components/dashboard/HoldingsTable";
 import { PerformanceChart } from "@/components/dashboard/PerformanceChart";
 import { StatsSection } from "@/components/dashboard/StatsSection";
@@ -39,6 +40,7 @@ export default function Dashboard({ series }: { series: PortfolioSeries }) {
       <PerformanceChart chartData={chartData} lastDateIso={series.dates[n - 1]} />
       <YearlyReturnsChart series={series} />
       <HoldingsTable holdings={series.holdings} />
+      <FundReturnsTable fundReturns={series.fundReturns} />
     </div>
   );
 }
