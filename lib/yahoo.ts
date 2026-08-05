@@ -14,8 +14,13 @@ function tsToDateKey(ts: number): string {
   return new Date(ts * 1000).toISOString().slice(0, 10);
 }
 
-async function fetchChart(symbol: string, range: string, revalidateSeconds = DAILY_CLOSE_REVALIDATE_SECONDS) {
-  const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`;
+async function fetchChart(
+  symbol: string,
+  range: string,
+  revalidateSeconds = DAILY_CLOSE_REVALIDATE_SECONDS,
+  interval = "1d"
+) {
+  const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}`;
   const res = await fetch(url, { headers: YAHOO_HEADERS, next: { revalidate: revalidateSeconds } });
   if (!res.ok) throw new Error(`Yahoo chart fetch failed for ${symbol}: ${res.status}`);
   const json = await res.json();
@@ -46,6 +51,23 @@ function exchangeLocalDate(epochSeconds: number, timeZone: string): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(
     new Date(epochSeconds * 1000)
   );
+}
+
+/**
+ * Last hourly close Yahoo has for a given exchange-local date, or null.
+ *
+ * Only used to patch a hole in the daily bars (see `fetchLiveQuote`) — hourly closes track the official
+ * daily close to within ~0.2%, so they're a good stand-in for a missing bar but not a replacement for
+ * one that's actually there.
+ */
+async function fetchIntradayCloseForDate(symbol: string, date: string, timeZone: string): Promise<number | null> {
+  const result = await fetchChart(symbol, "5d", LIVE_QUOTE_REVALIDATE_SECONDS, "1h");
+  const timestamps: number[] = result?.timestamp ?? [];
+  const closes: (number | null)[] = result?.indicators?.quote?.[0]?.close ?? [];
+  for (let i = timestamps.length - 1; i >= 0; i--) {
+    if (closes[i] != null && exchangeLocalDate(timestamps[i], timeZone) === date) return closes[i];
+  }
+  return null;
 }
 
 /**
@@ -89,11 +111,21 @@ export async function fetchLiveQuote(symbol: string): Promise<LiveQuote | null> 
         break;
       }
     }
+    // Sessions Yahoo lists but has no close for, newest first — these are data holes, not non-trading
+    // days (holidays are omitted from `timestamps` entirely, with no null placeholder). Skipping one
+    // silently measures multiple days of movement as "today's change".
+    const gapDates: string[] = [];
     for (let i = priceBarIdx - 1; i >= 0; i--) {
       if (closes[i] != null) {
         previousClose = closes[i];
         break;
       }
+      gapDates.push(exchangeLocalDate(timestamps[i], timeZone));
+    }
+    if (gapDates.length > 0) {
+      // The real prior session is the newest hole. Its daily bar is missing, but Yahoo has kept the
+      // intraday bars often enough to recover a close from them.
+      previousClose = (await fetchIntradayCloseForDate(symbol, gapDates[0], timeZone)) ?? previousClose;
     }
   }
   previousClose ??= result?.meta?.chartPreviousClose ?? result?.meta?.previousClose ?? null;

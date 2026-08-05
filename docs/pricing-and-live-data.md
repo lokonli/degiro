@@ -68,6 +68,38 @@ Yahoo-computed field. Don't revert to `meta.chartPreviousClose` as the
 primary source; it's only kept as a last-resort fallback when the bars array
 is unusable.
 
+**Yahoo also drops individual daily bars, which the date-walk alone doesn't
+survive.** On 2026-08-05 every held instrument had a
+2026-08-04 bar whose OHLCV were all `null` — at every range (`5d`, `1mo`,
+`3mo`), so it wasn't a range artifact. Walking back for the last non-null
+close therefore landed on 2026-08-03 and reported *two* days of movement as
+"today's change", over 4x what DEGIRO showed. (That day
+`chartPreviousClose` was worse still — five sessions back.)
+
+The fix distinguishes a **data hole** from a **non-trading day**: a holiday is
+omitted from `timestamps` entirely (verified against Good Friday and Easter
+Monday 2026 — no null placeholder), whereas a hole is a present timestamp with
+a `null` close. So when the backwards walk steps over any null-close bars, the
+newest one is the real prior session, and `fetchLiveQuote` refetches at
+`interval=1h` to recover that day's last intraday close.
+
+Notes on this fallback:
+- Hourly closes track the official daily close to within ~0.2% (measured
+  across all held instruments), so they patch a missing bar acceptably but must
+  **not** replace a daily bar that's actually present — the daily close is the
+  auction close and is exact. For FX the hourly gap runs larger (~0.5%), one
+  more reason to keep it gap-only.
+- The extra request only fires when a hole is detected, so the normal path
+  stays at one fetch per symbol.
+- If the intraday recovery also comes back empty it falls through to the
+  older close, i.e. the previous behaviour — degraded, not broken.
+
+`fetchDailyCloses` has the same hole (no 2026-08-04 point) and is *not*
+patched: the series forward-fills, so the effect is one flat day in the
+performance chart that heals if Yahoo backfills. `valueEUR` reads today's bar
+and `weekChangeEUR` indexes by calendar day, so neither is affected — but if a
+future change starts reading adjacent daily bars, revisit this.
+
 ## `weekChangeEUR` / `weekChangePct` (`app/api/value/route.ts`)
 
 `weekAgoIdx = Math.max(0, lastIdx - 7)`; `weekChangeEUR = valueEUR -
