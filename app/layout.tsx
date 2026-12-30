@@ -24,6 +24,10 @@ const mono = IBM_Plex_Mono({
 export const metadata: Metadata = {
   title: "Portfolio Ledger",
   description: "DEGIRO portfolio value and performance over time",
+  // iPhone home screen app; the icon is app/apple-icon.png.
+  appleWebApp: { title: "Portfolio" },
+  // Next only emits the newer "mobile-web-app-capable"; older iOS versions need this one to open full screen.
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
 
 export default function RootLayout({
