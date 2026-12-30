@@ -71,8 +71,7 @@ For each ISIN ever transacted:
   `totalProfitEUR` across every fund returned equals
   `portfolioValue[n-1] - netInvestedInclDividends[n-1]`, the "Total return
   (incl. dividends)" stat tile's value exactly. Verified against live data
-  when this was built (summed to €92,914.30, matching the stat tile to the
-  cent) — re-check this property if the computation changes.
+  when this was built (matching the stat tile to the cent) — re-check this property if the computation changes.
 
 ## "Return by year" bar chart
 
@@ -104,8 +103,8 @@ Instead:
 - **This telescopes**: summing `gainEUR` across every year returned equals
   `portfolioValue[n-1] - netInvestedInclDividends[n-1]`, i.e. the "Total
   return (incl. dividends)" stat tile's value exactly. This was verified
-  against live data when the chart was built (two years, summing to
-  €93,727.71, matching the stat tile to the cent) — if you change this logic,
+  against live data when the chart was built (matching the
+  stat tile to the cent) — if you change this logic,
   re-check that property holds; it's the cheapest correctness check
   available.
 - Partial years get a `(YTD)` suffix only on the *current*, still-open year;

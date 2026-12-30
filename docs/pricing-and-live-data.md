@@ -95,7 +95,7 @@ why fixing it via DEGIRO wasn't viable).
 close from several trading days back instead of the true prior session (e.g.
 reporting Monday's close as "previous" on a Friday) — this isn't rare or
 range-dependent tweaking, it happened in production and inflated
-`todayChangeEUR` by ~5x (€5,955 reported vs. €1,284 actually shown in DEGIRO)
+`todayChangeEUR` by ~5x compared to what DEGIRO showed
 for one real trading day. `fetchLiveQuote` now finds the daily bar matching
 whatever day `regularMarketPrice`/`regularMarketTime` itself reflects, and
 uses the closing price of the bar immediately before it — since the bars are
