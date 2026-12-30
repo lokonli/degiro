@@ -51,18 +51,18 @@ export default async function DividendsPage() {
         </p>
       ) : (
         <>
-          <section className="grid grid-cols-3 gap-3">
-            <div className="rounded-lg border border-border bg-bg-elevated px-5 py-4">
+          <section className="grid gap-2 sm:grid-cols-3 sm:gap-3">
+            <div className="flex items-baseline justify-between gap-3 rounded-lg border border-border bg-bg-elevated px-4 py-3 sm:block sm:px-5 sm:py-4">
               <div className="text-[11px] uppercase tracking-[0.08em] text-ink-faint">Gross received</div>
-              <div className="mt-1.5 font-mono text-xl tabular text-ink">{eur.format(totalGross)}</div>
+              <div className="whitespace-nowrap font-mono text-xl tabular sm:mt-1.5 text-ink">{eur.format(totalGross)}</div>
             </div>
-            <div className="rounded-lg border border-border bg-bg-elevated px-5 py-4">
+            <div className="flex items-baseline justify-between gap-3 rounded-lg border border-border bg-bg-elevated px-4 py-3 sm:block sm:px-5 sm:py-4">
               <div className="text-[11px] uppercase tracking-[0.08em] text-ink-faint">Withholding tax</div>
-              <div className="mt-1.5 font-mono text-xl tabular text-ink">{eur.format(totalTax)}</div>
+              <div className="whitespace-nowrap font-mono text-xl tabular sm:mt-1.5 text-ink">{eur.format(totalTax)}</div>
             </div>
-            <div className="rounded-lg border border-border bg-bg-elevated px-5 py-4">
+            <div className="flex items-baseline justify-between gap-3 rounded-lg border border-border bg-bg-elevated px-4 py-3 sm:block sm:px-5 sm:py-4">
               <div className="text-[11px] uppercase tracking-[0.08em] text-ink-faint">Net received</div>
-              <div className="mt-1.5 font-mono text-xl tabular text-ink">{eur.format(totalNet)}</div>
+              <div className="whitespace-nowrap font-mono text-xl tabular sm:mt-1.5 text-ink">{eur.format(totalNet)}</div>
             </div>
           </section>
 
@@ -72,28 +72,38 @@ export default async function DividendsPage() {
           </section>
 
           <section className="overflow-x-auto rounded-lg border border-border bg-bg-elevated">
-            <table className="w-full min-w-[520px] border-collapse text-sm">
+            <table className="w-full sm:min-w-[520px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-border text-left text-[11px] uppercase tracking-[0.08em] text-ink-faint">
-                  <th className="px-4 py-3 font-normal">Date</th>
+                  <th className="hidden px-4 py-3 font-normal sm:table-cell">Date</th>
                   <th className="px-4 py-3 font-normal">Holding</th>
-                  <th className="px-4 py-3 text-right font-normal">Gross</th>
-                  <th className="px-4 py-3 text-right font-normal">Tax</th>
+                  <th className="hidden px-4 py-3 text-right font-normal sm:table-cell">Gross</th>
+                  <th className="hidden px-4 py-3 text-right font-normal sm:table-cell">Tax</th>
                   <th className="px-4 py-3 text-right font-normal">Net</th>
                 </tr>
               </thead>
               <tbody>
                 {sorted.map((d) => (
                   <tr key={d.id} className="border-b border-border last:border-0">
-                    <td className="px-4 py-3 text-ink-muted">{formatDate(d.date)}</td>
-                    <td className="px-4 py-3 text-ink">{d.product}</td>
-                    <td className="px-4 py-3 text-right font-mono tabular text-ink-muted">
+                    <td className="hidden px-4 py-3 text-ink-muted sm:table-cell">{formatDate(d.date)}</td>
+                    <td className="px-4 py-3 text-ink">
+                      {d.product}
+                      <div className="mt-0.5 text-xs text-ink-muted sm:hidden">{formatDate(d.date)}</div>
+                    </td>
+                    <td className="hidden whitespace-nowrap px-4 py-3 text-right font-mono tabular text-ink-muted sm:table-cell">
                       {eur.format(d.grossEUR)}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular text-ink-muted">
+                    <td className="hidden whitespace-nowrap px-4 py-3 text-right font-mono tabular text-ink-muted sm:table-cell">
                       {d.taxEUR > 0 ? `−${eur.format(d.taxEUR)}` : "—"}
                     </td>
-                    <td className="px-4 py-3 text-right font-mono tabular text-ink">{eur.format(d.netEUR)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular text-ink">
+                      {eur.format(d.netEUR)}
+                      {/* Phones hide the date, gross and tax columns and show them as sublines instead. */}
+                      <div className="mt-0.5 text-xs text-ink-muted sm:hidden">
+                        <div>gross {eur.format(d.grossEUR)}</div>
+                        {d.taxEUR > 0 && <div>tax −{eur.format(d.taxEUR)}</div>}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
