@@ -1,4 +1,5 @@
 import type { PortfolioSeries } from "@/lib/portfolio";
+import { FundLink } from "@/components/FundLink";
 import { eurPrecise, pct } from "./format";
 
 export function HoldingsTable({ holdings }: { holdings: PortfolioSeries["holdings"] }) {
@@ -26,7 +27,7 @@ export function HoldingsTable({ holdings }: { holdings: PortfolioSeries["holding
               return (
                 <tr key={h.isin} className="border-b border-border last:border-0">
                   <td className="px-4 py-3 text-ink">
-                    {h.name}
+                    <FundLink isin={h.isin} name={h.name} />
                     {/* Below lg only name and value stay columns; the rest moves into sublines. */}
                     <div className="mt-0.5 text-xs text-ink-muted lg:hidden">
                       <div>

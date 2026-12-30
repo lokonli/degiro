@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { readDividends } from "@/lib/dataStore";
 import DividendChart from "@/components/DividendChart";
+import { FundLink } from "@/components/FundLink";
 
 export const metadata = { title: "Dividends — Portfolio Ledger" };
 export const revalidate = 0; // read data/dividends.json per request, so a sync shows up immediately
@@ -87,7 +88,7 @@ export default async function DividendsPage() {
                   <tr key={d.id} className="border-b border-border last:border-0">
                     <td className="hidden px-4 py-3 text-ink-muted sm:table-cell">{formatDate(d.date)}</td>
                     <td className="px-4 py-3 text-ink">
-                      {d.product}
+                      <FundLink isin={d.isin} name={d.product} />
                       <div className="mt-0.5 text-xs text-ink-muted sm:hidden">{formatDate(d.date)}</div>
                     </td>
                     <td className="hidden whitespace-nowrap px-4 py-3 text-right font-mono tabular text-ink-muted sm:table-cell">

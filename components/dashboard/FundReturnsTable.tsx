@@ -1,4 +1,5 @@
 import type { PortfolioSeries } from "@/lib/portfolio";
+import { FundLink } from "@/components/FundLink";
 import { eurPrecise, pct } from "./format";
 
 export function FundReturnsTable({ fundReturns }: { fundReturns: PortfolioSeries["fundReturns"] }) {
@@ -25,7 +26,7 @@ export function FundReturnsTable({ fundReturns }: { fundReturns: PortfolioSeries
               return (
                 <tr key={f.isin} className="border-b border-border last:border-0">
                   <td className="px-4 py-3 text-ink">
-                    {f.name}
+                    <FundLink isin={f.isin} name={f.name} />
                     {!f.isHeld && (
                       <span className="ml-2 rounded-full border border-border px-2 py-0.5 text-[11px] text-ink-faint">
                         Sold
