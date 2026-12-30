@@ -23,8 +23,12 @@ reboot via an existing pm2 systemd service on this host:
 
 | pm2 name        | Command                                                              | Purpose                                   |
 |------------------|-----------------------------------------------------------------------|--------------------------------------------|
-| `degiro`         | `npx next start -p 3311` (cwd: this repo)                            | The app itself, production build           |
+| `degiro`         | `bash -c "fuser -k 3311/tcp 2>/dev/null; exec node_modules/.bin/next start -p 3311"` (cwd: this repo) | The app itself, production build           |
 | `degiro-tunnel`  | `cloudflared --no-autoupdate tunnel --config ~/.cloudflared/degiro.yml run degiro` | Cloudflare Tunnel, publishes port 3311 |
+
+`degiro` runs `next` directly rather than through `npx`, which swallowed the stop
+signal and left an old server holding the port after a restart; `fuser` clears any
+such leftover.
 
 Useful commands:
 

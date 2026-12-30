@@ -258,8 +258,9 @@ export async function fetchDegiroTransactions(fromDate: string, toDate: string):
     if (item.buysell === "S" && quantity > 0) quantity = -quantity;
     if (item.buysell === "B" && quantity < 0) quantity = -quantity;
 
-    const totalEUR = item.totalInBaseCurrency ?? item.total ?? 0;
-    const fees = Math.abs(item.totalFeesInBaseCurrency ?? item.feeInBaseCurrency ?? 0);
+    // DEGIRO's total excludes fees. Match the CSV export: fees are negative and included in totalEUR.
+    const valueEUR = item.totalInBaseCurrency ?? item.total ?? 0;
+    const fees = -Math.abs(item.totalFeesInBaseCurrency ?? item.feeInBaseCurrency ?? 0);
     const { date, time } = toAmsterdamDateTime(item.date);
 
     out.push({
@@ -271,10 +272,10 @@ export async function fetchDegiroTransactions(fromDate: string, toDate: string):
       quantity,
       price: item.price ?? 0,
       localCurrency: "EUR",
-      localValue: totalEUR - fees,
-      valueEUR: totalEUR - fees,
+      localValue: valueEUR,
+      valueEUR,
       fees,
-      totalEUR,
+      totalEUR: valueEUR + fees,
     });
   }
   return out;

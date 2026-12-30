@@ -197,14 +197,15 @@ export async function computePortfolioSeries(): Promise<PortfolioSeries> {
     .reduce((s, d) => s + d.netEUR, 0);
 
   // Per-fund cost basis, same -totalEUR sign convention as cumNetCash above (buys negative/cash-out,
-  // sells positive/cash-in, so -totalEUR is positive for money put in). grossInvestedEUR (buys only) is
+  // sells positive/cash-in, so -totalEUR is positive for money put in). grossInvestedEUR (real buys
+  // only, not the "buy" leg of a split booking) is
   // the %-return denominator; netInvestedEUR (buys net of sells) is what's left "at risk" in this fund,
   // so currentValueEUR - netInvestedEUR is that fund's EUR gain even after it's been fully sold off.
   const netInvestedByIsin = new Map<string, number>();
   const grossInvestedByIsin = new Map<string, number>();
   for (const t of txns) {
     netInvestedByIsin.set(t.isin, (netInvestedByIsin.get(t.isin) ?? 0) + -t.totalEUR);
-    if (t.totalEUR < 0) {
+    if (t.totalEUR < 0 && !t.isSplitBooking) {
       grossInvestedByIsin.set(t.isin, (grossInvestedByIsin.get(t.isin) ?? 0) + -t.totalEUR);
     }
   }

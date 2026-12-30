@@ -10,7 +10,7 @@ export async function GET() {
 
 export async function POST() {
   try {
-    const result = await runDegiroSync({ revalidate: true });
+    const result = await runDegiroSync();
     return NextResponse.json(result);
   } catch (err) {
     console.error("DEGIRO sync failed", err);

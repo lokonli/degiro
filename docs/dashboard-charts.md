@@ -17,8 +17,16 @@ earlier version divided the window's gain by that day's net invested amount,
 so a deposit or sale moved the line without any market move (a large
 buy could show as a loss on a day the holdings actually rose).
 
-- Flows use `netInvested`, **not** `netInvestedInclDividends`: daily prices
-  come from Yahoo's `adjclose`, which already includes dividends.
+- Flows use `netInvestedInclDividends`: prices are actual closes, which drop
+  when a fund goes ex-dividend, and the payout is added back as return on the
+  payment date. Expect a small dip between those two dates.
+- **Don't switch to `adjclose` prices to avoid that.** An earlier version did
+  (with `netInvested` flows). Adjusted prices are below what was actually paid,
+  so every purchase of a distributing fund showed as an instant loss,
+  which noticeably understated the return since inception.
+- Each range is measured from the close *before* it (`rangeBaselineDate`): the
+  day before the 1st for month/year, `last - N` for N days. Starting on the
+  period's first day would drop that day's own change.
 - The "All" figure is not meant to match the "Total return" tile. That tile is
   gain / net invested (money-weighted); this weights every day equally,
   including the first weeks when the portfolio was tiny.
@@ -45,8 +53,9 @@ For each ISIN ever transacted:
   put in). This is the fund's cost basis still "at risk"; for a fully sold
   fund it nets to (money spent) − (money recouped from sells), which can be
   negative if the sells recouped more than was spent.
-- `grossInvestedEUR = sum(-t.totalEUR)` over buys only — the percentage
-  denominator, since `netInvestedEUR` alone can be zero or negative for a
+- `grossInvestedEUR = sum(-t.totalEUR)` over real buys only — not the "buy"
+  leg of a split booking (`isSplitBooking`, see `lib/splits.ts`), which would
+  count the whole position as newly invested. It's the percentage denominator, since `netInvestedEUR` alone can be zero or negative for a
   profitable fully-sold fund and would blow up or invert the percentage.
 - `totalProfitEUR = currentValueEUR - netInvestedEUR + dividendsEUR` — for a
   held fund this is unrealized + dividend gain; for a sold fund

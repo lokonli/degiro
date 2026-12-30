@@ -9,7 +9,7 @@ read this before touching `lib/portfolio.ts`, `lib/yahoo.ts`,
 ## Data sources
 
 - **Yahoo Finance** (`lib/yahoo.ts`) is the only price source in the app today.
-  - `fetchDailyCloses` (range `5y`, cached 3h) builds the historical EOD series
+  - `fetchDailyCloses` (range `5y`, cached 3h, actual closes) builds the historical EOD series
     that drives `portfolioValue`/`dates` in `lib/portfolio.ts` — performance
     charts, dividends math, `weekChangeEUR`, and `valueEUR` all trace back to
     this.
@@ -19,6 +19,25 @@ read this before touching `lib/portfolio.ts`, `lib/yahoo.ts`,
   transactions and dividends (`lib/degiroSync.ts`, once/day +
   `POST /api/degiro-sync` on demand). It is **not** used for pricing — see
   "DEGIRO live pricing: tried and reverted" below for why.
+
+## Dividends: actual closes, not `adjclose`
+
+All prices use Yahoo's `quote.close`. `adjclose` is lowered for every later
+dividend, so it understates what the units were worth and doesn't match what
+was paid for them. Dividends are counted once, from `data/dividends.json`
+(`netInvestedInclDividends`). `quote.close` *is* split-adjusted — see below.
+
+## Fees
+
+`fees` is negative and included in `totalEUR`, as in DEGIRO's CSV export. The
+API reports a total *without* fees, so `fetchDegiroTransactions` adds them.
+
+## Duplicate transactions
+
+Import and sync both use `selectNewTransactions` (`lib/dataStore.ts`), which
+matches on date, time, ISIN, quantity and price, and compares how often each
+occurs. `orderId` can't be used: the CSV has an order UUID (shared by partial
+fills), the API a numeric transaction id.
 
 ## Splits (`lib/splits.ts`)
 
@@ -33,8 +52,9 @@ split dates, which showed as huge jumps in the charts and wrong yearly returns.
 - Yahoo's events drive it, since they indicate its prices were restated.
   `data/transactions.json` stays as DEGIRO reported it.
 - DEGIRO books a split as a same-day out/in pair at equal value. The "out" leg
-  is in old units and is scaled too, even if booked after Yahoo's split date.
-  It's matched on ratio and value so a real sale that day isn't scaled.
+  is in old units and is scaled too, even when booked after Yahoo's split date
+  (or up to a week before it). The pair is matched on ratio and value, so a
+  real sale that day isn't scaled.
 
 ## `valueEUR` (`app/api/value/route.ts`)
 
@@ -164,17 +184,18 @@ is the "actual" real-time price. It used
 If this is revisited in the future, the starting point is researching DEGIRO's
 vwd quotecast protocol, not the `trading/secure/v5/update` endpoint used here.
 
-## Caching / revalidation cadence
+## Caching
 
-- `fetchDailyCloses`: 3h (`DAILY_CLOSE_REVALIDATE_SECONDS`, `lib/yahoo.ts`).
-- `fetchLiveQuote`: 15m (`LIVE_QUOTE_REVALIDATE_SECONDS`, `lib/yahoo.ts`).
-- `/api/value`, `/api/portfolio`: Next route-level `revalidate = 900` (15m).
-- `/weekvalue`: `revalidate = 0` (always re-renders; upstream portfolio data
-  is what's cached, via the above).
-- `runDegiroSync` (`lib/degiroSync.ts`) calls `revalidatePath` for `/`,
-  `/api/portfolio`, `/api/value`, and `/dividends` after a sync writes new
-  data, so those routes don't wait out their 15-minute cache after a sync.
-  **`/api/value` was missing from this list for a while** (added after
-  `/api/value` itself was added) — if a new public/polled route is added,
-  remember to add it here too, or it'll serve stale data for up to 15 minutes
-  after every sync.
+- Yahoo responses are cached in memory by `cached` in `lib/yahoo.ts`: 3h for
+  `fetchDailyCloses`, 15m for `fetchLiveQuote`. If a refresh fails, the last
+  good response is used and retried after a minute. The cache starts empty
+  after a restart.
+- `/`, `/api/portfolio`, `/api/value`, `/weekvalue` and `/dividends` have
+  `revalidate = 0`: they render per request and read `data/` each time, so a
+  sync or import shows up immediately without `revalidatePath`.
+
+**Don't go back to Next's own caching for these** (`revalidate = 900`, or
+`next: { revalidate }` on the fetches). Both serve an expired entry once and
+refresh in the background, so the first visit after a quiet period showed old
+data — at worst the page from the last build, months old. The scheduled sync
+couldn't clear it either, as `revalidatePath` only works inside a request.

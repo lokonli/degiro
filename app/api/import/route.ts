@@ -1,7 +1,6 @@
 import { NextResponse } from "next/server";
-import { revalidatePath } from "next/cache";
 import { parseDegiroFile } from "@/lib/parseDegiro";
-import { readTransactions, writeTransactions, readInstruments, writeInstruments, transactionKey } from "@/lib/dataStore";
+import { readTransactions, writeTransactions, readInstruments, writeInstruments, selectNewTransactions } from "@/lib/dataStore";
 import { resolveInstrument } from "@/lib/instruments";
 
 export const runtime = "nodejs";
@@ -34,14 +33,7 @@ export async function POST(request: Request) {
     }
 
     const [existing, instrumentMap] = await Promise.all([readTransactions(), readInstruments()]);
-    const existingKeys = new Set(existing.map((t) => transactionKey(t)));
-
-    const added = parsed.filter((row) => {
-      const key = transactionKey(row);
-      if (existingKeys.has(key)) return false;
-      existingKeys.add(key);
-      return true;
-    });
+    const added = selectNewTransactions(existing, parsed);
 
     const newIsins = Array.from(new Set(added.map((t) => t.isin))).filter((isin) => !instrumentMap[isin]);
     const resolvedInstruments: { isin: string; name: string; ticker: string; currency: string }[] = [];
@@ -63,8 +55,6 @@ export async function POST(request: Request) {
         writeTransactions([...existing, ...added]),
         newIsins.length > 0 ? writeInstruments(instrumentMap) : Promise.resolve(),
       ]);
-      revalidatePath("/");
-      revalidatePath("/api/portfolio");
     }
 
     return NextResponse.json({

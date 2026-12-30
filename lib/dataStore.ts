@@ -38,17 +38,30 @@ export async function writeDividends(dividends: Dividend[]): Promise<void> {
   await fs.writeFile(DIVIDENDS_PATH, JSON.stringify(sorted, null, 2) + "\n", "utf-8");
 }
 
-/** Stable identity for a transaction row — prefers DEGIRO's order/transaction id. */
-export function transactionKey(t: Pick<Transaction, "orderId" | "date" | "time" | "isin" | "quantity" | "price">): string {
-  if (t.orderId) return t.orderId;
-  return transactionCompositeKey(t);
+/**
+ * Identity based purely on the trade's attributes. orderId can't be used: CSV imports carry DEGIRO's order
+ * UUID while the API sync carries a numeric transaction id, and one order filled in parts has several rows
+ * with the same UUID.
+ */
+function transactionCompositeKey(t: Pick<Transaction, "date" | "time" | "isin" | "quantity" | "price">): string {
+  return `${t.date}|${t.time}|${t.isin}|${t.quantity}|${t.price}`;
 }
 
 /**
- * Identity based purely on the trade's attributes, ignoring orderId. CSV imports carry DEGIRO's UUID as
- * orderId, while the live API sync carries DEGIRO's numeric transaction id instead — the two id formats
- * never match each other for the same real-world trade, so cross-source dedup must fall back to this.
+ * Rows of `incoming` that aren't in `existing` yet, whichever source either came from. Compares how often
+ * each trade occurs rather than whether it does, since an order can have two identical partial fills.
  */
-export function transactionCompositeKey(t: Pick<Transaction, "date" | "time" | "isin" | "quantity" | "price">): string {
-  return `${t.date}|${t.time}|${t.isin}|${t.quantity}|${t.price}`;
+export function selectNewTransactions<T extends Transaction>(existing: Transaction[], incoming: T[]): T[] {
+  const known = new Map<string, number>();
+  for (const t of existing) {
+    const key = transactionCompositeKey(t);
+    known.set(key, (known.get(key) ?? 0) + 1);
+  }
+  return incoming.filter((t) => {
+    const key = transactionCompositeKey(t);
+    const remaining = known.get(key) ?? 0;
+    if (remaining === 0) return true;
+    known.set(key, remaining - 1);
+    return false;
+  });
 }

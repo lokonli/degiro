@@ -3,7 +3,7 @@ import { readDividends } from "@/lib/dataStore";
 import DividendChart from "@/components/DividendChart";
 
 export const metadata = { title: "Dividends — Portfolio Ledger" };
-export const revalidate = 10800;
+export const revalidate = 0; // read data/dividends.json per request, so a sync shows up immediately
 
 const eur = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR", maximumFractionDigits: 2 });
 

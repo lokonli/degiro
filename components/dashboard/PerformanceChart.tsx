@@ -25,26 +25,26 @@ const PERFORMANCE_RANGES = [
 
 type RangeKey = (typeof PERFORMANCE_RANGES)[number]["key"];
 
-/** Start date (inclusive, YYYY-MM-DD) for a given range, anchored to the last available day. */
-function rangeStartDate(lastDateIso: string, range: RangeKey): string {
+/**
+ * The day whose close a range is measured from (its 0% point): the last day *before* the period, so the
+ * period's own first day counts. "N days back" is `last - N`, same as `weekChangeEUR` in /api/value.
+ */
+function rangeBaselineDate(lastDateIso: string, range: RangeKey): string {
   const last = new Date(lastDateIso + "T00:00:00Z");
+  const [y, m, d] = [last.getUTCFullYear(), last.getUTCMonth(), last.getUTCDate()];
+  const iso = (year: number, month: number, day: number) =>
+    new Date(Date.UTC(year, month, day)).toISOString().slice(0, 10);
   switch (range) {
     case "today":
-      return lastDateIso;
-    case "week": {
-      const d = new Date(last);
-      d.setUTCDate(d.getUTCDate() - 6);
-      return d.toISOString().slice(0, 10);
-    }
+      return iso(y, m, d - 1);
+    case "week":
+      return iso(y, m, d - 7);
     case "month":
-      return new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), 1)).toISOString().slice(0, 10);
+      return iso(y, m, 0);
     case "year":
-      return new Date(Date.UTC(last.getUTCFullYear(), 0, 1)).toISOString().slice(0, 10);
-    case "12m": {
-      const d = new Date(last);
-      d.setUTCDate(d.getUTCDate() - 364);
-      return d.toISOString().slice(0, 10);
-    }
+      return iso(y, 0, 0);
+    case "12m":
+      return iso(y, m, d - 365);
     case "all":
       return "0000-00-00";
   }
@@ -52,19 +52,19 @@ function rangeStartDate(lastDateIso: string, range: RangeKey): string {
 
 /**
  * Time-weighted return since the window's first day (which is 0%): chains each day's return, with that
- * day's deposits/withdrawals (the change in net invested) taken out, so moving money in or out doesn't
- * move the line. Money added counts as invested from the start of the day; money withdrawn, until its end.
+ * day's cash flow (the change in net invested) taken out, so moving money in or out doesn't move the line.
+ * Money added counts as invested from the start of the day; money withdrawn, until its end.
  *
- * Flows must come from `invested` excluding dividends: the price history is dividend-adjusted, so treating
- * dividends as flows too would count them twice.
+ * Dividends leave the holdings as cash, so they're flows too: net invested *including* dividends is used,
+ * which adds each payout back as return on the day it's paid.
  */
-function timeWeightedPerformance(data: ChartPoint[], windowStart: string): ChartPoint[] {
-  const windowed = data.filter((d) => d.date >= windowStart);
+function timeWeightedPerformance(data: ChartPoint[], baselineDate: string): ChartPoint[] {
+  const windowed = data.filter((d) => d.date >= baselineDate);
   let growth = 1;
   return windowed.map((d, i) => {
     if (i > 0) {
       const prev = windowed[i - 1];
-      const flow = d.invested - prev.invested;
+      const flow = d.investedInclDividends - prev.investedInclDividends;
       const base = prev.value + Math.max(flow, 0);
       if (base > 0) growth *= 1 + (d.value - prev.value - flow) / base;
     }
@@ -94,10 +94,10 @@ function PerformanceTooltip({
 export function PerformanceChart({ chartData, lastDateIso }: { chartData: ChartPoint[]; lastDateIso: string }) {
   const [performanceRange, setPerformanceRange] = useState<RangeKey>("all");
 
-  const performanceStart = rangeStartDate(lastDateIso, performanceRange);
+  const performanceBaseline = rangeBaselineDate(lastDateIso, performanceRange);
   const performanceData = useMemo(
-    () => timeWeightedPerformance(chartData, performanceStart),
-    [chartData, performanceStart]
+    () => timeWeightedPerformance(chartData, performanceBaseline),
+    [chartData, performanceBaseline]
   );
   const performanceIsShortRange =
     performanceRange === "today" || performanceRange === "week" || performanceRange === "month";
@@ -106,7 +106,7 @@ export function PerformanceChart({ chartData, lastDateIso }: { chartData: ChartP
     <section className="flex flex-col gap-3">
       <div>
         <h2 className="font-display text-lg italic text-ink">Performance over time</h2>
-        <p className="text-xs text-ink-faint">Time-weighted: deposits and withdrawals don&apos;t affect the line</p>
+        <p className="text-xs text-ink-faint">Time-weighted, incl. dividends: deposits and withdrawals don&apos;t affect the line</p>
       </div>
       <div className="h-56 rounded-lg border border-border bg-bg-elevated pr-4 pt-4">
         <ResponsiveContainer width="100%" height="100%">

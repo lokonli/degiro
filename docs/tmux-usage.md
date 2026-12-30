@@ -119,7 +119,7 @@ supports multiple simultaneous attachments to one session, so you can watch
 Claude work in real time from a second window without detaching the first.
 
 **See the dev server logs while talking to Claude**
-`prefix` + `w` opens tmux's window picker, or just `prefix` + `1`/`2`/`3` to
+`prefix` + `w` opens tmux's window picker, or just `prefix` + `0`/`1`/`2` to
 jump straight to a window by number. `prefix` + `n`/`p` for next/previous.
 
 **Kill everything and start clean**

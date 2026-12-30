@@ -22,6 +22,7 @@ export default function Dashboard({ series }: { series: PortfolioSeries }) {
         date,
         value: series.portfolioValue[i],
         invested: series.netInvested[i],
+        investedInclDividends: series.netInvestedInclDividends[i],
         performance: series.performancePct[i],
       })),
     [series]

@@ -19,6 +19,43 @@ function tsToDateKey(ts: number): string {
   return new Date(ts * 1000).toISOString().slice(0, 10);
 }
 
+type ChartCacheEntry = { value?: unknown; expiresAt: number; pending?: Promise<unknown> };
+
+// On globalThis so every route's bundle shares one cache.
+const globalStore = globalThis as typeof globalThis & { __yahooChartCache?: Map<string, ChartCacheEntry> };
+const chartCache = (globalStore.__yahooChartCache ??= new Map<string, ChartCacheEntry>());
+
+const FAILURE_RETRY_MS = 60_000; // after a failed refresh, serve the last good value this long before retrying
+const FETCH_TIMEOUT_MS = 15_000;
+
+/**
+ * Caches `load` for `ttlSeconds`. Unlike Next's fetch cache, an expired entry is refreshed *before*
+ * returning: Next serves the expired value once and refreshes in the background, so the first visit after a
+ * quiet period would show old prices (however old). If the refresh fails, the last good value is used.
+ */
+async function cached<T>(key: string, ttlSeconds: number, load: () => Promise<T>): Promise<T> {
+  const entry: ChartCacheEntry = chartCache.get(key) ?? { expiresAt: 0 };
+  chartCache.set(key, entry);
+  if (Date.now() < entry.expiresAt) return entry.value as T;
+
+  entry.pending ??= load()
+    .then((value) => {
+      entry.value = value;
+      entry.expiresAt = Date.now() + ttlSeconds * 1000;
+      return value;
+    })
+    .catch((err) => {
+      if (entry.value === undefined) throw err;
+      console.error(`Yahoo refresh failed, using last good data for ${key}`, err);
+      entry.expiresAt = Date.now() + FAILURE_RETRY_MS;
+      return entry.value;
+    })
+    .finally(() => {
+      entry.pending = undefined;
+    });
+  return entry.pending as Promise<T>;
+}
+
 async function fetchChart(
   symbol: string,
   range: string,
@@ -26,15 +63,24 @@ async function fetchChart(
   interval = "1d"
 ) {
   const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&events=split`;
-  const res = await fetch(url, { headers: YAHOO_HEADERS, next: { revalidate: revalidateSeconds } });
-  if (!res.ok) throw new Error(`Yahoo chart fetch failed for ${symbol}: ${res.status}`);
-  const json = await res.json();
-  return json?.chart?.result?.[0];
+  return cached(url, revalidateSeconds, async () => {
+    const res = await fetch(url, {
+      headers: YAHOO_HEADERS,
+      cache: "no-store",
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+    });
+    if (!res.ok) throw new Error(`Yahoo chart fetch failed for ${symbol}: ${res.status}`);
+    const json = await res.json();
+    return json?.chart?.result?.[0];
+  });
 }
 
 /**
  * Daily closes plus the splits Yahoo has already restated those closes for — quantities traded before a
  * split must be adjusted to match (see `lib/splits.ts`).
+ *
+ * Uses the actual close, not `adjclose`: that one is lowered for later dividends, so it doesn't match what
+ * was paid for the units, and dividends are already counted separately from `data/dividends.json`.
  */
 export async function fetchDailyCloses(symbol: string, range = "5y"): Promise<DailyHistory> {
   const result = await fetchChart(symbol, range);
@@ -42,9 +88,7 @@ export async function fetchDailyCloses(symbol: string, range = "5y"): Promise<Da
   if (!result?.timestamp) return { closes: series, splits: [] };
 
   const timestamps: number[] = result.timestamp;
-  const closes: (number | null)[] = result.indicators?.adjclose?.[0]?.adjclose
-    ?? result.indicators?.quote?.[0]?.close
-    ?? [];
+  const closes: (number | null)[] = result.indicators?.quote?.[0]?.close ?? [];
 
   for (let i = 0; i < timestamps.length; i++) {
     const close = closes[i];
@@ -113,9 +157,7 @@ export async function fetchLiveQuote(symbol: string): Promise<LiveQuote | null> 
       : exchangeLocalDate(regularMarketTime, timeZone) === exchangeLocalDate(Date.now() / 1000, timeZone);
 
   const timestamps: number[] = result?.timestamp ?? [];
-  const closes: (number | null)[] = result?.indicators?.adjclose?.[0]?.adjclose
-    ?? result?.indicators?.quote?.[0]?.close
-    ?? [];
+  const closes: (number | null)[] = result?.indicators?.quote?.[0]?.close ?? [];
 
   let previousClose: number | null = null;
   if (regularMarketTime != null && timestamps.length > 0) {

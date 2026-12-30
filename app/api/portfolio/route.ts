@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
 import { computePortfolioSeries } from "@/lib/portfolio";
 
-// 15m — bounded by the live-quote fetch's own revalidate window (lib/yahoo.ts), which the "today's
-// change" figures need; the EOD history fetches are still cached independently at their own 3h window.
-export const revalidate = 900;
+// Rendered per request so new transactions and prices show on the first visit; Yahoo responses are cached
+// in lib/yahoo.ts (15m live quotes, 3h daily closes).
+export const revalidate = 0;
 
 export async function GET() {
   try {

@@ -1,12 +1,11 @@
 import { promises as fs } from "fs";
 import path from "path";
-import { revalidatePath } from "next/cache";
 import {
   readTransactions,
   writeTransactions,
   readInstruments,
   writeInstruments,
-  transactionCompositeKey,
+  selectNewTransactions,
   readDividends,
   writeDividends,
 } from "@/lib/dataStore";
@@ -54,10 +53,9 @@ function shiftDate(iso: string, days: number): string {
 /**
  * Logs into DEGIRO, fetches everything since the last known transaction (with a small overlap buffer),
  * and merges genuinely new rows into data/transactions.json — same dedup/instrument-resolution behavior
- * as the CSV import path. `revalidate: true` should only be set from a request context (a route handler);
- * the background daily scheduler runs outside any request and can't call revalidatePath.
+ * as the CSV import path. No cache invalidation needed: every route reads the data files per request.
  */
-export async function runDegiroSync(opts: { revalidate?: boolean } = {}): Promise<SyncResult> {
+export async function runDegiroSync(): Promise<SyncResult> {
   try {
     const [existing, instrumentMap, existingDividends] = await Promise.all([
       readTransactions(),
@@ -77,13 +75,7 @@ export async function runDegiroSync(opts: { revalidate?: boolean } = {}): Promis
     const dividendFromDate = shiftDate(lastDividendDate, -3);
     const fetchedDividends = await fetchDegiroDividends(dividendFromDate, toDate);
 
-    const existingKeys = new Set(existing.map((t) => transactionCompositeKey(t)));
-    const added = fetched.filter((row) => {
-      const key = transactionCompositeKey(row);
-      if (existingKeys.has(key)) return false;
-      existingKeys.add(key);
-      return true;
-    });
+    const added = selectNewTransactions(existing, fetched);
 
     const newIsins = Array.from(new Set(added.map((t) => t.isin))).filter((isin) => !instrumentMap[isin]);
     const resolvedInstruments: SyncResult["newInstruments"] = [];
@@ -113,12 +105,6 @@ export async function runDegiroSync(opts: { revalidate?: boolean } = {}): Promis
         newIsins.length > 0 ? writeInstruments(instrumentMap) : Promise.resolve(),
         addedDividends.length > 0 ? writeDividends([...existingDividends, ...addedDividends]) : Promise.resolve(),
       ]);
-      if (opts.revalidate) {
-        revalidatePath("/");
-        revalidatePath("/api/portfolio");
-        revalidatePath("/api/value");
-        revalidatePath("/dividends");
-      }
     }
 
     const result: SyncResult = {

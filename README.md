@@ -10,14 +10,15 @@ charts.
 - Dashboard with current value, net invested, total return (with/without
   dividends), today's change, dividends received, and fees paid
 - Charts: portfolio value vs. capital invested, performance over time
-  (rebased %, selectable range), and return by calendar year
+  (time-weighted return incl. dividends, selectable range), and return by calendar year
 - Current holdings table with per-holding allocation and today's change
 - Dividends page
 - CSV import (`/import`) and an optional DEGIRO API sync
   (`lib/degiroClient.ts`, `lib/degiroSync.ts`) for pulling new transactions
   and dividends directly
-- A public `/weekvalue` SVG endpoint (no auth) for embedding the portfolio's
-  recent value trend in e.g. a Home Assistant dashboard
+- Two public endpoints (no auth) for e.g. a Home Assistant dashboard:
+  `/weekvalue`, an SVG of the portfolio's recent value trend, and
+  `/api/value`, the current value and today's/week's change as JSON
 - In-app docs viewer (`/docs`) that renders this repo's `docs/*.md` files
 
 ## Getting started
@@ -32,7 +33,8 @@ yet, you'll land on an empty state pointing at `/import`.
 
 Data lives on disk under `data/` (`transactions.json`, `instruments.json`,
 `dividends.json`) and is read at request time — there's no separate database.
-These files are gitignored since they hold personal financial data.
+`transactions.json` and `dividends.json` are gitignored since they hold personal
+financial data; `instruments.json` (the ISIN → ticker mapping) is committed.
 
 ## DEGIRO API sync credentials
 

@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { computePortfolioSeries } from "@/lib/portfolio";
 
-// 15m — same window as /api/portfolio, since this reuses the same live-quote fetches.
-export const revalidate = 900;
+// Rendered per request so new transactions and prices show on the first visit; Yahoo responses are cached
+// in lib/yahoo.ts (15m live quotes, 3h daily closes).
+export const revalidate = 0;
 
 /** Public, unauthenticated: meant to be polled by Home Assistant's REST sensor. */
 export async function GET() {
