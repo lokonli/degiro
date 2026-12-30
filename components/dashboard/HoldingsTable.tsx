@@ -8,15 +8,15 @@ export function HoldingsTable({ holdings }: { holdings: PortfolioSeries["holding
     <section className="flex flex-col gap-3 pb-6">
       <h2 className="font-display text-lg italic text-ink">Current holdings</h2>
       <div className="overflow-x-auto rounded-lg border border-border bg-bg-elevated">
-        <table className="w-full min-w-[780px] border-collapse text-sm">
+        <table className="w-full lg:min-w-[780px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-border text-left text-[11px] uppercase tracking-[0.08em] text-ink-faint">
               <th className="px-4 py-3 font-normal">Holding</th>
-              <th className="px-4 py-3 text-right font-normal">Units</th>
+              <th className="hidden px-4 py-3 text-right font-normal lg:table-cell">Units</th>
               <th className="px-4 py-3 text-right font-normal">Value</th>
-              <th className="px-4 py-3 text-right font-normal">Today</th>
-              <th className="px-4 py-3 text-right font-normal">Dividends</th>
-              <th className="px-4 py-3 text-right font-normal">Allocation</th>
+              <th className="hidden px-4 py-3 text-right font-normal lg:table-cell">Today</th>
+              <th className="hidden px-4 py-3 text-right font-normal lg:table-cell">Dividends</th>
+              <th className="hidden px-4 py-3 text-right font-normal lg:table-cell">Allocation</th>
             </tr>
           </thead>
           <tbody>
@@ -25,14 +25,32 @@ export function HoldingsTable({ holdings }: { holdings: PortfolioSeries["holding
               const holdingTodayTone = h.todayChangeEUR >= 0 ? "text-gain" : "text-loss";
               return (
                 <tr key={h.isin} className="border-b border-border last:border-0">
-                  <td className="px-4 py-3 text-ink">{h.name}</td>
-                  <td className="px-4 py-3 text-right font-mono tabular text-ink-muted">
+                  <td className="px-4 py-3 text-ink">
+                    {h.name}
+                    {/* Below lg only name and value stay columns; the rest moves into sublines. */}
+                    <div className="mt-0.5 text-xs text-ink-muted lg:hidden">
+                      <div>
+                        {h.units.toLocaleString("en-GB")} units · {alloc.toFixed(1)}%
+                      </div>
+                      {h.dividendsEUR > 0 && <div>Dividends {eurPrecise.format(h.dividendsEUR)}</div>}
+                    </div>
+                  </td>
+                  <td className="hidden px-4 py-3 text-right font-mono tabular text-ink-muted lg:table-cell">
                     {h.units.toLocaleString("en-GB")}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono tabular text-ink">
+                  <td className="whitespace-nowrap px-4 py-3 text-right font-mono tabular text-ink">
                     {eurPrecise.format(h.valueEUR)}
+                    {h.todayChangeEUR !== 0 && (
+                      <div className={`mt-0.5 text-xs lg:hidden ${holdingTodayTone}`}>
+                        <div>
+                          {h.todayChangeEUR >= 0 ? "+" : ""}
+                          {eurPrecise.format(h.todayChangeEUR)}
+                        </div>
+                        <div>{pct(h.todayChangePct, 2)} today</div>
+                      </div>
+                    )}
                   </td>
-                  <td className={`px-4 py-3 text-right font-mono tabular ${holdingTodayTone}`}>
+                  <td className={`hidden whitespace-nowrap px-4 py-3 text-right font-mono tabular lg:table-cell ${holdingTodayTone}`}>
                     {h.todayChangeEUR !== 0 ? (
                       <>
                         {h.todayChangeEUR >= 0 ? "+" : ""}
@@ -43,10 +61,10 @@ export function HoldingsTable({ holdings }: { holdings: PortfolioSeries["holding
                       "—"
                     )}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono tabular text-ink-muted">
+                  <td className="hidden px-4 py-3 text-right font-mono tabular text-ink-muted lg:table-cell">
                     {h.dividendsEUR > 0 ? eurPrecise.format(h.dividendsEUR) : "—"}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="hidden px-4 py-3 lg:table-cell">
                     <div className="flex items-center justify-end gap-2">
                       <div className="h-1.5 w-24 overflow-hidden rounded-full bg-bg-inset">
                         <div className="h-full rounded-full bg-accent" style={{ width: `${alloc}%` }} />

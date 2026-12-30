@@ -10,12 +10,12 @@ export function FundReturnsTable({ fundReturns }: { fundReturns: PortfolioSeries
         with their realized result.
       </p>
       <div className="overflow-x-auto rounded-lg border border-border bg-bg-elevated">
-        <table className="w-full min-w-[640px] border-collapse text-sm">
+        <table className="w-full md:min-w-[640px] border-collapse text-sm">
           <thead>
             <tr className="border-b border-border text-left text-[11px] uppercase tracking-[0.08em] text-ink-faint">
               <th className="px-4 py-3 font-normal">Fund</th>
-              <th className="px-4 py-3 text-right font-normal">Current value</th>
-              <th className="px-4 py-3 text-right font-normal">Dividends</th>
+              <th className="hidden px-4 py-3 text-right font-normal md:table-cell">Current value</th>
+              <th className="hidden px-4 py-3 text-right font-normal md:table-cell">Dividends</th>
               <th className="px-4 py-3 text-right font-normal">Total profit</th>
             </tr>
           </thead>
@@ -31,17 +31,22 @@ export function FundReturnsTable({ fundReturns }: { fundReturns: PortfolioSeries
                         Sold
                       </span>
                     )}
+                    {/* Below md only fund and profit stay columns; the rest moves into sublines. */}
+                    <div className="mt-0.5 text-xs text-ink-muted md:hidden">
+                      {f.isHeld && <div>Value {eurPrecise.format(f.currentValueEUR)}</div>}
+                      {f.dividendsEUR > 0 && <div>Dividends {eurPrecise.format(f.dividendsEUR)}</div>}
+                    </div>
                   </td>
-                  <td className="px-4 py-3 text-right font-mono tabular text-ink-muted">
+                  <td className="hidden px-4 py-3 text-right font-mono tabular text-ink-muted md:table-cell">
                     {f.isHeld ? eurPrecise.format(f.currentValueEUR) : "—"}
                   </td>
-                  <td className="px-4 py-3 text-right font-mono tabular text-ink-muted">
+                  <td className="hidden px-4 py-3 text-right font-mono tabular text-ink-muted md:table-cell">
                     {f.dividendsEUR > 0 ? eurPrecise.format(f.dividendsEUR) : "—"}
                   </td>
-                  <td className={`px-4 py-3 text-right font-mono tabular ${tone}`}>
+                  <td className={`whitespace-nowrap px-4 py-3 text-right font-mono tabular ${tone}`}>
                     {f.totalProfitEUR >= 0 ? "+" : ""}
                     {eurPrecise.format(f.totalProfitEUR)}
-                    <span className="ml-1.5 text-xs">({pct(f.totalProfitPct, 1)})</span>
+                    <span className="block text-xs md:ml-1.5 md:inline">({pct(f.totalProfitPct, 1)})</span>
                   </td>
                 </tr>
               );
