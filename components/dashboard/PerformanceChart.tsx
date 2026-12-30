@@ -51,21 +51,24 @@ function rangeStartDate(lastDateIso: string, range: RangeKey): string {
 }
 
 /**
- * Rebases performance to 0% at the window's first day: nets out the window's
- * starting gain from each day's gain (value - invested), then divides by that
- * day's current net-invested amount — the same moving base the since-inception
- * metric uses. A fixed denominator pinned to the window's starting value would
- * blow up for the "all" range, since this portfolio started tiny (~€1.2k) and
- * grew to 400x that; dividing by the then-current invested amount avoids it.
+ * Time-weighted return since the window's first day (which is 0%): chains each day's return, with that
+ * day's deposits/withdrawals (the change in net invested) taken out, so moving money in or out doesn't
+ * move the line. Money added counts as invested from the start of the day; money withdrawn, until its end.
+ *
+ * Flows must come from `invested` excluding dividends: the price history is dividend-adjusted, so treating
+ * dividends as flows too would count them twice.
  */
-function rebasePerformance(data: ChartPoint[], windowStart: string): ChartPoint[] {
+function timeWeightedPerformance(data: ChartPoint[], windowStart: string): ChartPoint[] {
   const windowed = data.filter((d) => d.date >= windowStart);
-  if (windowed.length === 0) return windowed;
-  const baseGain = windowed[0].value - windowed[0].invested;
-  return windowed.map((d) => {
-    const incrementalGain = d.value - d.invested - baseGain;
-    const p = d.invested > 0 ? (incrementalGain / d.invested) * 100 : 0;
-    return { ...d, performance: p };
+  let growth = 1;
+  return windowed.map((d, i) => {
+    if (i > 0) {
+      const prev = windowed[i - 1];
+      const flow = d.invested - prev.invested;
+      const base = prev.value + Math.max(flow, 0);
+      if (base > 0) growth *= 1 + (d.value - prev.value - flow) / base;
+    }
+    return { ...d, performance: (growth - 1) * 100 };
   });
 }
 
@@ -93,7 +96,7 @@ export function PerformanceChart({ chartData, lastDateIso }: { chartData: ChartP
 
   const performanceStart = rangeStartDate(lastDateIso, performanceRange);
   const performanceData = useMemo(
-    () => rebasePerformance(chartData, performanceStart),
+    () => timeWeightedPerformance(chartData, performanceStart),
     [chartData, performanceStart]
   );
   const performanceIsShortRange =
@@ -101,7 +104,10 @@ export function PerformanceChart({ chartData, lastDateIso }: { chartData: ChartP
 
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-display text-lg italic text-ink">Performance over time</h2>
+      <div>
+        <h2 className="font-display text-lg italic text-ink">Performance over time</h2>
+        <p className="text-xs text-ink-faint">Time-weighted: deposits and withdrawals don&apos;t affect the line</p>
+      </div>
       <div className="h-56 rounded-lg border border-border bg-bg-elevated pr-4 pt-4">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={performanceData} margin={{ top: 0, right: 8, bottom: 8, left: 8 }}>

@@ -5,6 +5,11 @@ const LIVE_QUOTE_REVALIDATE_SECONDS = 900; // 15m — for "today's change", whic
 
 export type PriceSeries = Map<string, number>; // date (YYYY-MM-DD) -> close price
 
+/** `ratio` = new units per old unit, e.g. 25 for a 25:1 split. `date` is the first day trading in new units. */
+export type Split = { date: string; ratio: number };
+
+export type DailyHistory = { closes: PriceSeries; splits: Split[] };
+
 /**
  * Yahoo intraday timestamps land near market open in the exchange's local
  * timezone, so a plain UTC date conversion is stable for the EU/US venues
@@ -20,17 +25,21 @@ async function fetchChart(
   revalidateSeconds = DAILY_CLOSE_REVALIDATE_SECONDS,
   interval = "1d"
 ) {
-  const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}`;
+  const url = `https://query2.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&events=split`;
   const res = await fetch(url, { headers: YAHOO_HEADERS, next: { revalidate: revalidateSeconds } });
   if (!res.ok) throw new Error(`Yahoo chart fetch failed for ${symbol}: ${res.status}`);
   const json = await res.json();
   return json?.chart?.result?.[0];
 }
 
-export async function fetchDailyCloses(symbol: string, range = "5y"): Promise<PriceSeries> {
+/**
+ * Daily closes plus the splits Yahoo has already restated those closes for — quantities traded before a
+ * split must be adjusted to match (see `lib/splits.ts`).
+ */
+export async function fetchDailyCloses(symbol: string, range = "5y"): Promise<DailyHistory> {
   const result = await fetchChart(symbol, range);
   const series: PriceSeries = new Map();
-  if (!result?.timestamp) return series;
+  if (!result?.timestamp) return { closes: series, splits: [] };
 
   const timestamps: number[] = result.timestamp;
   const closes: (number | null)[] = result.indicators?.adjclose?.[0]?.adjclose
@@ -42,7 +51,14 @@ export async function fetchDailyCloses(symbol: string, range = "5y"): Promise<Pr
     if (close == null) continue;
     series.set(tsToDateKey(timestamps[i]), close);
   }
-  return series;
+
+  const splitEvents: { date: number; numerator: number; denominator: number }[] = Object.values(
+    result.events?.splits ?? {}
+  );
+  const splits = splitEvents
+    .filter((s) => s.numerator > 0 && s.denominator > 0)
+    .map((s) => ({ date: tsToDateKey(s.date), ratio: s.numerator / s.denominator }));
+  return { closes: series, splits };
 }
 
 export type LiveQuote = { price: number; previousClose: number; hasTradedToday: boolean };

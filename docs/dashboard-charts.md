@@ -9,6 +9,20 @@ in its own file under `components/dashboard/` (e.g. `ValueChart.tsx`,
 `FundReturnsTable.tsx`), with shared formatters in
 `components/dashboard/format.ts`.
 
+## "Performance over time" chart
+
+`timeWeightedPerformance` (`components/dashboard/PerformanceChart.tsx`) chains
+daily returns with each day's cash flow (change in `netInvested`) removed. The
+earlier version divided the window's gain by that day's net invested amount,
+so a deposit or sale moved the line without any market move (a large
+buy could show as a loss on a day the holdings actually rose).
+
+- Flows use `netInvested`, **not** `netInvestedInclDividends`: daily prices
+  come from Yahoo's `adjclose`, which already includes dividends.
+- The "All" figure is not meant to match the "Total return" tile. That tile is
+  gain / net invested (money-weighted); this weights every day equally,
+  including the first weeks when the portfolio was tiny.
+
 ## "Profit by fund" table
 
 Shows lifetime total profit (incl. dividends) per fund ever traded — both
@@ -16,7 +30,7 @@ currently-held funds and funds that have since been fully sold off.
 
 ### Data: `PortfolioSeries.fundReturns`, computed in `computePortfolioSeries` (`lib/portfolio.ts`)
 
-Unlike `computeYearlyReturns`/`rebasePerformance` below, this one lives in
+Unlike `computeYearlyReturns`/`timeWeightedPerformance` below, this one lives in
 `lib/portfolio.ts` itself rather than next to its component — it's plain
 server-computed data attached to `PortfolioSeries`, the same pattern as
 `holdings`, not a client-only derived function. `FundReturnsTable.tsx` only
@@ -104,7 +118,7 @@ that whole module graph, `fs` included, into the client bundle and breaks
 the build ("Module not found: Can't resolve 'fs'"). This bit during
 development: `computeYearlyReturns` was first written in `lib/portfolio.ts`
 and had to be moved into the client component itself once the build broke.
-The `rebasePerformance` helper (for the performance-% line chart) lives in
+The `timeWeightedPerformance` helper (for the performance-% line chart) lives in
 `components/dashboard/PerformanceChart.tsx` for the same reason — this is
 the established pattern for derived-stat functions used only by one client
 chart component: they take an already-fetched `PortfolioSeries` (or

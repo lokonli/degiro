@@ -20,6 +20,22 @@ read this before touching `lib/portfolio.ts`, `lib/yahoo.ts`,
   `POST /api/degiro-sync` on demand). It is **not** used for pricing — see
   "DEGIRO live pricing: tried and reverted" below for why.
 
+## Splits (`lib/splits.ts`)
+
+After a split, Yahoo restates its **entire** price history in new units, but
+transactions keep the units they were traded in. Multiplying the two
+undervalued SPYI (25:1, 2026-02-23) and BNKE (80:1, 2026-10-27) before their
+split dates, which showed as huge jumps in the charts and wrong yearly returns.
+
+`fetchDailyCloses` returns Yahoo's split events with the closes, and
+`splitAdjustTransactions` restates quantities before anything is computed:
+
+- Yahoo's events drive it, since they indicate its prices were restated.
+  `data/transactions.json` stays as DEGIRO reported it.
+- DEGIRO books a split as a same-day out/in pair at equal value. The "out" leg
+  is in old units and is scaled too, even if booked after Yahoo's split date.
+  It's matched on ratio and value so a real sale that day isn't scaled.
+
 ## `valueEUR` (`app/api/value/route.ts`)
 
 `valueEUR = series.portfolioValue[lastIdx]` — the last point of the Yahoo EOD

@@ -1,5 +1,6 @@
 import { readTransactions, readInstruments, readDividends } from "@/lib/dataStore";
 import { fetchDailyCloses, fetchLiveQuote, type PriceSeries, type LiveQuote } from "@/lib/yahoo";
+import { splitAdjustTransactions } from "@/lib/splits";
 
 export type { Transaction, Instrument } from "@/lib/types";
 
@@ -69,12 +70,12 @@ export type PortfolioSeries = {
 };
 
 export async function computePortfolioSeries(): Promise<PortfolioSeries> {
-  const [txns, instrumentMap, dividends] = await Promise.all([
+  const [rawTxns, instrumentMap, dividends] = await Promise.all([
     readTransactions(),
     readInstruments(),
     readDividends(),
   ]);
-  if (txns.length === 0) {
+  if (rawTxns.length === 0) {
     return {
       dates: [],
       portfolioValue: [],
@@ -94,7 +95,7 @@ export async function computePortfolioSeries(): Promise<PortfolioSeries> {
     };
   }
 
-  const allIsins = Array.from(new Set(txns.map((t) => t.isin)));
+  const allIsins = Array.from(new Set(rawTxns.map((t) => t.isin)));
   const isins = allIsins.filter((isin) => instrumentMap[isin]);
   const unresolvedIsins = allIsins.filter((isin) => !instrumentMap[isin]);
   const tickers = isins.map((isin) => instrumentMap[isin].ticker);
@@ -103,13 +104,16 @@ export async function computePortfolioSeries(): Promise<PortfolioSeries> {
     new Set(isins.map((isin) => instrumentMap[isin].currency).filter((c) => c !== "EUR"))
   );
 
-  const [priceSeriesList, fxSeriesList] = await Promise.all([
+  const [priceHistoryList, fxHistoryList] = await Promise.all([
     Promise.all(tickers.map((t) => fetchDailyCloses(t))),
     Promise.all(foreignCurrencies.map((c) => fetchDailyCloses(`EUR${c}=X`))),
   ]);
 
   const pricesByIsin = new Map<string, PriceSeries>();
-  isins.forEach((isin, i) => pricesByIsin.set(isin, priceSeriesList[i]));
+  isins.forEach((isin, i) => pricesByIsin.set(isin, priceHistoryList[i].closes));
+
+  // Yahoo's prices are in post-split units, so quantities have to be too.
+  const txns = splitAdjustTransactions(rawTxns, new Map(isins.map((isin, i) => [isin, priceHistoryList[i].splits])));
 
   const firstTxnDate = txns[0].date;
   const today = new Date().toISOString().slice(0, 10);
@@ -118,7 +122,7 @@ export async function computePortfolioSeries(): Promise<PortfolioSeries> {
   // units of foreign currency per 1 EUR, forward-filled per calendar day
   const fxByCurrency = new Map<string, number[]>();
   foreignCurrencies.forEach((c, i) => {
-    const series = fxSeriesList[i];
+    const series = fxHistoryList[i].closes;
     fxByCurrency.set(c, series.size > 0 ? forwardFill(dates, series) : dates.map(() => 1));
   });
 
